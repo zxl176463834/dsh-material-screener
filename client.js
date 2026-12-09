@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
 
     const React = require('react')
     const h = React.createElement
-    const VERSION = '1.1.0'
+    const VERSION = '1.1.1'
 
     const CSS = [
       '.msr-wrap{display:flex;flex-direction:column;gap:16px;padding:2px 0 12px;font-size:13px;color:var(--dsw-alias-label-primary);max-width:980px}',

@@ -155,6 +155,37 @@ export function measureBright({ buf, W, H, N }) {
   };
 }
 
+// 清晰度：拉普拉斯方差 ÷ 图像方差（归一化锐度）
+// 只用梯度能量分不清「内容简单」和「真糊」——黑底茶席 gradient 8.68 比 blur3 的 11.11 还低。
+// 拉普拉斯对方差归一化后：原图 0.304 / blur3 0.116 / blur8 0.037 / blur20 0.023 / 黑底茶席 0.113。
+// 所以只能判「明显糊」（< 0.05），不能判「轻微柔」——那是内容复杂度，不是缺陷。
+export function measureSharp({ buf, W, H, N }) {
+  const mid = Math.floor(N / 2), off = mid * W * H;
+  let lapSum = 0, lapSum2 = 0, cnt = 0, imgSum = 0, imgSum2 = 0;
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      const i = off + y * W + x;
+      const c = buf[i];
+      const lap = 4 * c - buf[i - 1] - buf[i + 1] - buf[i - W] - buf[i + W];
+      lapSum += lap; lapSum2 += lap * lap; cnt++;
+      imgSum += c; imgSum2 += c * c;
+    }
+  }
+  if (!cnt) return { sharp: 0, lapStd: 0, sharpRatio: 0 };
+  const lapMean = lapSum / cnt;
+  const lapVar = Math.max(0, lapSum2 / cnt - lapMean * lapMean);
+  const imgMean = imgSum / cnt;
+  const imgVar = Math.max(0, imgSum2 / cnt - imgMean * imgMean);
+  const lapStd = Math.sqrt(lapVar);
+  const imgStd = Math.sqrt(imgVar);
+  return {
+    sharp: lapStd,
+    lapStd,
+    sharpRatio: lapStd / (imgStd + 1),  // 判据用这个
+    centerMean: imgMean / 255,
+  };
+}
+
 // ---------- 4. 分档 ----------
 // 阈值随镜头形态调整：形态决定「多稳才算稳」，但怎么算抖是一样的
 export function fingerprint(s) {
@@ -270,11 +301,14 @@ export function grade(m, type = 'generic') {
   const skipShake = T.shakeCheck === false;
   const why = [];
   if (m.dur > 0 && m.dur < 1) return { grade: 'D', why: ['时长<1秒'] };
+  // 清晰度：只判「明显糊」。真实素材最低 0.097，boxblur8 0.037 / boxblur20 0.023
+  const fuzzy = typeof m.sharpRatio === 'number' && m.sharpRatio < 0.05;
   if (m.darkRate > 0.25) why.push('黑场' + (m.darkRate * 100).toFixed(0) + '%');
   if (m.hotRate > 0.25) why.push('过曝' + (m.hotRate * 100).toFixed(0) + '%');
   if (m.maxJump >= 25) why.push('曝光跳变' + m.maxJump.toFixed(0));
   if (!skipShake && !panning && m.shake >= shakeBad) why.push('抖动' + m.shake.toFixed(2));
-  if (why.length) return { grade: (!skipShake && !panning && m.shake >= shakeBad) || m.darkRate > 0.25 || m.maxJump >= 25 ? 'D' : 'C', why };
+  if (fuzzy) why.push('画面糊' + (m.sharpRatio * 100).toFixed(1));
+  if (why.length) return { grade: (!skipShake && !panning && m.shake >= shakeBad) || m.darkRate > 0.25 || m.maxJump >= 25 || fuzzy ? 'D' : 'C', why };
   if (!skipShake && !panning && m.shake >= shakeMid) return { grade: 'C', why: ['轻微抖动' + m.shake.toFixed(2)] };
   if (panning) return { grade: 'A', why: ['有运镜/移动（' + (m.totalShift > 0 ? '右移' : '左移') + Math.abs(m.totalShift).toFixed(0) + 'px）'] };
   if (m.dur > 0 && m.dur < 2) return { grade: 'B', why: ['时长<2秒待人工'] };
@@ -298,7 +332,8 @@ export async function screen(dir, opts = {}) {
     const shake = sh.shake;
     const v = (vadMap && vadMap.get(it.file)) || detectVoice(it.file);
     const b = measureBright(s);
-    const m = { ...it, shake, bias: sh.bias, totalShift: sh.totalShift, ...b, ...v, _fp: fingerprint(s) };
+    const sp = measureSharp(s);
+    const m = { ...it, shake, bias: sh.bias, totalShift: sh.totalShift, ...b, ...v, ...sp, _fp: fingerprint(s) };
     const g = grade(m, type);
     results.push({ ...m, grade: g.grade, why: g.why });
     if ((i + 1) % 10 === 0) process.stderr.write('\r  ' + (i + 1) + '/' + items.length);
