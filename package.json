@@ -1,0 +1,27 @@
+{
+  "name": "dsh-material-screener",
+  "version": "1.1.0",
+  "description": "素材筛选：技术缺陷筛查 + 同画面分组 + 按类型自动分类（轻量版，只依赖 ffmpeg）",
+  "main": "lib/index.js",
+  "type": "module",
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-plugins"
+      ]
+    }
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  }
+}

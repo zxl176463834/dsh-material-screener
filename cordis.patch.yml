@@ -1,0 +1,4 @@
+# dsh-material-screener 的 bundle patch
+- insert:
+    - id: material-screener
+      name: 'dsh-material-screener'

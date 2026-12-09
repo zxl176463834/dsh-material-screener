@@ -1,0 +1,7 @@
+node_modules/
+engine/models/
+engine/__pycache__/
+*.pyc
+screener-result.json
+.DS_Store
+Thumbs.db
